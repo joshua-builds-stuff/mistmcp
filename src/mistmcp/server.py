@@ -15,7 +15,8 @@ import importlib
 from fastmcp import FastMCP
 from fastmcp.server.transforms import Visibility
 
-from mistmcp.config import ServerConfig
+from mistmcp.config import ServerConfig, validate_stateless_config
+from mistmcp.config import config as active_config
 from mistmcp.elicitation_middleware import ElicitationMiddleware
 from mistmcp.logger import logger
 from mistmcp.null_strip_middleware import NullStripMiddleware
@@ -253,6 +254,16 @@ def _configure_write_visibility(mcp_server: FastMCP, config: ServerConfig) -> No
 
 def create_mcp_server(config: ServerConfig) -> FastMCP:
     """Configure and return the MCP server with all tools loaded."""
+    validate_stateless_config(config)
+    # Middleware and tool callbacks share the module singleton. A programmatic
+    # caller may supply a separate config, including when reverting to read-only.
+    if config is not active_config:
+        active_config.transport_mode = config.transport_mode
+        active_config.stateless = config.stateless
+        active_config.enable_write_tools = config.enable_write_tools
+        active_config.enable_write_delete_tools = config.enable_write_delete_tools
+        active_config.disable_elicitation = config.disable_elicitation
+
     enabled_tools = _load_tools(config)
 
     _configure_write_visibility(mcp, config)

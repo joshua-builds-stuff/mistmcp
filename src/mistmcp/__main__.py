@@ -262,7 +262,7 @@ def main() -> None:
     parser.add_argument(
         "--enable-write-tools",
         action="store_true",
-        help="Enable write tools. By default, only read tools are enabled for safety. This flag enabled the full set of tools including those that can modify configuration (secured with elicitation). Use with caution!",
+        help="Allow writes. Configuration deletion requires --enable-write-delete-tools as well.",
     )
     parser.add_argument(
         "--enable-write-delete-tools",

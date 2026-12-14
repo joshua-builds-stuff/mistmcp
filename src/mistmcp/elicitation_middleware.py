@@ -83,9 +83,11 @@ class ElicitationMiddleware(Middleware):
                     from fastmcp.server.dependencies import get_http_request
 
                     request = get_http_request()
-                    if ("X-Disable-Elicitation" in request.headers
-                            or "disable_elicitation" in request.query_params
-                            or "experimental" in request.query_params):
+                    if (
+                        "X-Disable-Elicitation" in request.headers
+                        or "disable_elicitation" in request.query_params
+                        or "experimental" in request.query_params
+                    ):
                         logger.debug(
                             "Elicitation middleware: ignoring client safety-policy overrides"
                         )
@@ -101,7 +103,9 @@ class ElicitationMiddleware(Middleware):
 
         if enable_write_tools:
             if ctx is not None:
-                visible = "write_delete" if config.enable_write_delete_tools else "write"
+                visible = (
+                    "write_delete" if config.enable_write_delete_tools else "write"
+                )
                 hidden = "write" if config.enable_write_delete_tools else "write_delete"
                 await ctx.enable_components(tags={visible}, components={"tool"})
                 await ctx.disable_components(tags={hidden}, components={"tool"})
@@ -117,10 +121,10 @@ class ElicitationMiddleware(Middleware):
         return result
 
     async def on_call_tool(self, context, call_next):
-        """In stateless HTTP, on_initialize state does not carry to this tool call.
-        Set the DANGER-ZONE auto-accept flag request-scoped so config_elicitation_handler
-        accepts for this call only (no leak into the session store). Gated on
-        config.stateless so the stateful path is literally unchanged."""
+        """Mirror the server setting in request state for compatibility.
+
+        Only the server configuration authorizes automatic confirmation.
+        """
         ctx = context.fastmcp_context
         if (
             config.stateless

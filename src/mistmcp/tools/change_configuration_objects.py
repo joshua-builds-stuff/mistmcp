@@ -20,6 +20,7 @@ from fastmcp.exceptions import ToolError
 from mistapi.__api_response import APIResponse
 from pydantic import Field
 
+from mistmcp.config import config
 from mistmcp.elicitation_processor import config_elicitation_handler
 from mistmcp.logger import logger
 from mistmcp.request_processor import get_apisession
@@ -172,6 +173,15 @@ async def change_configuration_objects(
     - To remove a root attribute, include it in the payload with the same name prefixed by "-" and an empty string value. Example: {"-dhcpd_config": ""} removes the root attribute "dhcpd_config".
     """
 
+    # The update-only tool also calls this function. Enforce server policy here
+    # even when the caller did not go through the visibility transforms.
+    if not config.enable_write_tools:
+        raise ToolError("Configuration changes require --enable-write-tools.")
+    if action_type == Action_type.DELETE and not config.enable_write_delete_tools:
+        raise ToolError("Deletion requires --enable-write-delete-tools.")
+    if ctx is None:
+        raise ToolError("Configuration changes require an MCP context.")
+
     logger.debug("Tool change_configuration_objects called")
     logger.debug(
         "Input Parameters: object_type: %s, payload: %s, org_id: %s, site_id: %s, object_id: %s",
@@ -235,32 +245,31 @@ async def change_configuration_objects(
             }
         )
 
-    if ctx:
-        try:
-            elicitation_response = await config_elicitation_handler(
-                message=(
-                    f"The LLM wants to {action_wording} {object_type.value}. "
-                    "Do you accept to trigger the API call?"
+    try:
+        elicitation_response = await config_elicitation_handler(
+            message=(
+                f"The LLM wants to {action_wording} {object_type.value}. "
+                "Do you accept to trigger the API call?"
+            ),
+            ctx=ctx,
+        )
+    except Exception as exc:
+        raise ToolError(
+            {
+                "status_code": 400,
+                "message": (
+                    "AI App does not support elicitation. You cannot use it to "
+                    "modify configuration objects. Please use the Mist API "
+                    "directly or use an AI App with elicitation support to "
+                    "modify configuration objects."
                 ),
-                ctx=ctx,
-            )
-        except Exception as exc:
-            raise ToolError(
-                {
-                    "status_code": 400,
-                    "message": (
-                        "AI App does not support elicitation. You cannot use it to "
-                        "modify configuration objects. Please use the Mist API "
-                        "directly or use an AI App with elicitation support to "
-                        "modify configuration objects."
-                    ),
-                }
-            ) from exc
+            }
+        ) from exc
 
-        if elicitation_response.action == "decline":
-            return {"message": "Action declined by user."}
-        elif elicitation_response.action == "cancel":
-            return {"message": "Action canceled by user."}
+    if elicitation_response.action == "decline":
+        return {"message": "Action declined by user."}
+    elif elicitation_response.action == "cancel":
+        return {"message": "Action canceled by user."}
 
     apisession, response_format = await get_apisession()
 

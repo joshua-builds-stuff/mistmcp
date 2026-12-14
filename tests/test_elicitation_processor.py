@@ -30,12 +30,12 @@ async def test_auto_accepts_when_server_policy_allows(monkeypatch) -> None:
     monkeypatch.setattr(config, "disable_elicitation", True)
     monkeypatch.setattr(config, "stateless", True)
     monkeypatch.setattr(config, "transport_mode", "http")
-    ctx = FakeCtx(state={"disable_elicitation": True})
+    ctx = FakeCtx()
 
     result = await config_elicitation_handler("msg", ctx)
 
     assert result.action == "accept"
-    assert ctx.elicit_calls == []  # state check returns before the guard
+    assert ctx.elicit_calls == []  # server policy permits automatic confirmation
 
 
 async def test_raises_unavailable_in_stateless_http(monkeypatch) -> None:

@@ -647,8 +647,6 @@ async def test_run_utilities_skips_elicitation_when_disabled_by_server(
     monkeypatch,
 ) -> None:
     ctx = FakeContext()
-    from mistmcp.config import config
-    monkeypatch.setattr(config, "enable_write_tools", True)
     monkeypatch.setattr(config, "disable_elicitation", True)
     recorded_call: dict[str, object] = {}
 
