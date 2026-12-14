@@ -20,6 +20,7 @@ from fastmcp import Context
 from fastmcp.exceptions import ToolError
 from pydantic import Field
 
+from mistmcp.config import config
 from mistmcp.elicitation_processor import config_elicitation_handler
 from mistmcp.logger import logger
 from mistmcp.request_processor import get_apisession
@@ -382,7 +383,7 @@ async def _confirm_upgrade_write_action(
 
 @mcp.tool(
     name="mist_upgrades",
-    description="""Manage all Mist device upgrade operations in a single tool. Supports listing and retrieving upgrade jobs and available versions, and running upgrade/cancel actions for org/site devices, MX Edges, and SSR devices. All mutating actions are always gated by elicitation before calling the API.""",
+    description="""Manage all Mist device upgrade operations in a single tool. Supports listing and retrieving upgrade jobs and available versions, and running upgrade/cancel actions for org/site devices, MX Edges, and SSR devices. Upgrade and cancel actions require write access and follow the server confirmation policy.""",
     tags={"utilities_upgrade"},
     annotations={
         "title": "Upgrade operations",
@@ -480,6 +481,13 @@ async def upgrades(
     )
 
     if action_type in MUTATING_UPGRADE_ACTIONS:
+        if not config.enable_write_tools:
+            raise ToolError(
+                {
+                    "status_code": 403,
+                    "message": "Upgrade changes require --enable-write-tools.",
+                }
+            )
         confirmation_result = await _confirm_upgrade_write_action(ctx, action_type)
         if confirmation_result is not None:
             return confirmation_result

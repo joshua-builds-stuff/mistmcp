@@ -1,5 +1,14 @@
 # Stateless HTTP transport mode — design
 
+> Security update (2026-11-01): policy is server-owned. Historical implementation
+> snippets below are design history; current behavior is documented in README
+> Tool Safety and the updated matrix below. Session state cannot authorize
+> no-confirmation mode. Only server `enable_write_tools` plus
+> `disable_elicitation` can do so. Destructive tools additionally require server
+> `enable_write_delete_tools` (CLI `--enable-write-delete-tools`, environment
+> `MISTMCP_ENABLE_WRITE_DELETE_TOOLS=true`). Neither opt-in comes from clients;
+> both are logged at startup.
+
 - **Date:** 2026-06-15
 - **Status:** Approved (design)
 - **Author:** Thomas Munzer (port assisted by Claude)
@@ -53,12 +62,11 @@ Each of the four tools in the write/mutation surface carries exactly one tag:
 | Tag | Tool | Build-time visibility today | How a mutation is gated today |
 |---|---|---|---|
 | `write` | `mist_update_configuration_objects` | **hidden** (server.py:200) | shown per session by middleware when write enabled |
-| `write_delete` | `mist_change_configuration_objects` (incl. DELETE) | **visible** | hidden per session by middleware unless `?experimental=true`; mutation always elicits |
-| `utilities_upgrade` | `mist_upgrades` | **visible, never touched** | mutating actions elicit only — **no `enable_write_tools` check** |
+| `write_delete` | `mist_change_configuration_objects` (incl. DELETE) | hidden by default | requires server write and destructive opt-ins plus elicitation support or server confirmation opt-out |
+| `utilities_upgrade` | `mist_upgrades` | **visible, never touched** | upgrade and cancel require server write access and follow the confirmation policy |
 | `utilities` | `mist_utilities` | visible (`utilities` tag) | mutating utilities hard-gated by `enable_write_tools` (`utilities.py:838`) **and** then elicit |
 
-The asymmetry between `mist_upgrades` (elicitation-only) and `mist_utilities`
-(`enable_write_tools` + elicitation) is intentional existing behavior and is **preserved**.
+Both tools keep read operations available when the server disables writes.
 
 ### Why this is the crux of the port
 
@@ -395,12 +403,13 @@ auto-accept; "fail-closed" = mutation refused with a clean `ToolError`.
 
 | Scenario | W | WD | UP | UT | Mutation behavior |
 |---|---|---|---|---|---|
-| **Stateful normal** (read-only) | hidden | hidden | visible | visible | UT mutating hard-blocked (`enable_write_tools=False`); UP mutating elicits (fails if client lacks elicitation) |
+| **Stateful normal** (read-only) | hidden | hidden | visible | visible | UP and UT mutations refused before confirmation |
 | **Stateful elicitation-capable** (write, client supports elicit) | visible | hidden | visible | visible | W/UP/UT mutating **elicit** (user prompted) |
-| **Stateful DANGER** (write + disable_elicitation) | visible | hidden | visible | visible | W/UP/UT mutating **auto** (session state set in on_initialize) |
-| **Stateful experimental** (write + `?experimental=true`) | hidden | visible | visible | visible | WD/UP/UT mutating **auto** |
-| **Stateless read-only** (no write; gate passes) | hidden | hidden | visible | visible | UT mutating hard-blocked (`enable_write_tools=False`); UP mutating **fail-closed** via the §5.7 guard (ElicitationUnavailableError ⇒ ToolError, deterministic — never calls `ctx.elicit()`); WD not listed |
-| **Stateless DANGER** (write + disable_elicitation; gate passes) | visible | hidden | visible | visible | W/UP/UT mutating **auto** (request-scoped state set in on_call_tool); WD hidden ⇒ no delete |
+| **Stateful DANGER** (server write + disable_elicitation) | visible | hidden | visible | visible | W/UP/UT mutating **auto** from server config only |
+| **Stateful destructive** (server write + enable_write_delete_tools, client supports elicit) | hidden | visible | visible | visible | WD/UP/UT mutating **elicit** unless server disable_elicitation is also set |
+| **Stateless read-only** (no write; gate passes) | hidden | hidden | visible | visible | UP and UT mutations refused before confirmation |
+| **Stateless DANGER** (server write + disable_elicitation; gate passes) | visible | hidden | visible | visible | W/UP/UT mutating **auto** from server config only |
+| **Stateless destructive DANGER** (server write + enable_write_delete_tools + disable_elicitation) | hidden | visible | visible | visible | WD/UP/UT mutating **auto** from server config only |
 
 Note: **stateless + http + write + NOT disable_elicitation** is **refused at startup**
 (§5.1) and so has no row.
@@ -412,11 +421,8 @@ initialize) state — that is the behavior-neutrality the centralization preserv
 
 - **No server→client push in stateless.** `stateless_http=True` drops the GET route, so
   notifications and in-band elicitation are unavailable. Accepted.
-- **Destructive actions in stateless read-only fail closed.** `mist_upgrades` mutating
-  actions hit the §5.7 guard and return a clean `ToolError` (elicitation unavailable)
-  deterministically, rather than relying on `ctx.elicit()` behavior; `mist_utilities`
-  mutating actions are hard-blocked earlier by `enable_write_tools`. This is the safe
-  default.
+- **Read-only mode blocks changes.** Both `mist_upgrades` and `mist_utilities`
+  refuse mutations before asking for confirmation when write tools are disabled.
 - **Write in stateless requires DANGER ZONE.** The only way to perform writes in stateless
   is `enable_write_tools=True` + `disable_elicitation=True` (auto-accept). This is explicit
   and logged loudly.

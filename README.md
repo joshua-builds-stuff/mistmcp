@@ -3,13 +3,32 @@
 
 # Mist MCP Server
 
-MCP Server providing Mist API access to LLM applications like Claude Desktop and VS Code Copilot.
+**TL;DR** Connect an MCP client to the Mist API. Start with `mistmcp --help` after installation. The server disables writes by default.
 
 ## Tool Safety
 
-By default, **only read-only tools are enabled** for safety. This allows AI assistants to query and analyze your Mist environment without risk of accidental modifications.
+The server decides which configuration tool a client can use.
 
-To enable tools that can modify your configuration (create, update, delete operations), use the `--enable-write-tools` flag. Write tools are protected by **elicitation** - a confirmation mechanism that requires user approval before any configuration change is applied. This ensures you maintain full control over what changes the AI can make to your network. If the AI App doesn't support elicitation, write tools will be disabled for this client to prevent unintended consequences.
+```mermaid
+flowchart TD
+    A{Writes enabled?} -->|No| B[No configuration writes]
+    A -->|Yes| C{Client supports confirmation or server disabled prompts?}
+    C -->|No| B
+    C -->|Yes| D{Deletion enabled?}
+    D -->|No| E[Create and update]
+    D -->|Yes| F[Create, update and delete]
+```
+
+- `--enable-write-tools` permits configuration updates and creation. It also permits upgrade changes and device utilities that modify state.
+- `--enable-write-delete-tools` additionally permits configuration deletion. It requires write access and leaves confirmation enabled.
+- `--disable-elicitation` lets the server accept changes without prompting only when writes are enabled. Stateless HTTP cannot prompt and refuses to start with writes enabled unless the operator disables confirmation.
+
+The server logs requests for deletion access and automatic confirmation at startup.
+Programmatic callers pass these settings to `create_mcp_server` in a `ServerConfig`. The process shares one server and one policy.
+
+Clients cannot set these permissions through headers, query parameters or initialization options.
+The server ignores legacy `X-Disable-Elicitation`, `disable_elicitation` and `experimental` overrides.
+The client handles user confirmation. Keep writes disabled for untrusted clients.
 
 > ⚠️ The `--disable-elicitation` flag removes this safety mechanism and should only be used in controlled testing environments with trusted AI applications.
 
@@ -22,16 +41,16 @@ The server exposes a focused set of tools grouped by workflow. This is the quick
 | Account and navigation | `mist_get_self`, `mist_get_next_page`, `mist_get_constants` | Resolve account details, discover IDs, follow pagination, and look up fixed Mist constants before making deeper queries. |
 | Device and client lookup | `mist_search_device`, `mist_search_client`, `mist_search_nac_user_macs` | Find devices, clients, guest authorizations, and NAC-related client entries by name, MAC, IP, serial, model, or other filters. |
 | Configuration read | `mist_get_configuration_objects`, `mist_get_configuration_object_schema`, `mist_search_device_config_history` | Inspect org or site configuration, discover valid schema fields, and review recent configuration history on devices. |
-| Configuration changes | `mist_update_configuration_objects`, `mist_change_configuration_objects` | Create, update, and delete supported configuration objects. These tools require `--enable-write-tools`. |
+| Configuration changes | `mist_update_configuration_objects`, `mist_change_configuration_objects` | Create, update, and delete supported configuration objects. Both require write access. The change tool replaces the update tool when deletion is enabled. |
 | Monitoring and events | `mist_search_events`, `mist_search_audit_logs`, `mist_get_stats` | Investigate events, audit history, alarms, and operational statistics across organizations, sites, devices, clients, and ports. |
 | Assurance and AI insights | `mist_get_sle`, `mist_get_insight_metrics`, `mist_get_site_rrm_info`, `mist_troubleshoot` | Explore SLEs, Mist AI insight metrics, radio resource management state, and Marvis troubleshooting output. |
-| Device operations | `mist_utilities`, `mist_list_upgrades` | Run device-side diagnostics and maintenance helpers or inspect upgrade information. Call `mist_utilities` with only `device_type` to list the supported platform-specific utilities. Some state-changing utility actions require write tools, and the disruptive ones also trigger elicitation. |
+| Device operations | `mist_utilities`, `mist_upgrades` | Run device-side diagnostics and maintenance helpers or inspect upgrade information. Call `mist_utilities` with only `device_type` to list the supported platform-specific utilities. Upgrade and cancel actions require write access. Read-only queries remain available. |
 | Inventory and security context | `mist_get_org_licenses`, `mist_list_rogue_devices` | Review organization license usage and detect or inspect rogue AP activity seen by a site. |
 
 ## Installation
 
 **Requirements:**
-- Python 3.10+
+- Python 3.10+ (use Python 3.11 or newer for the patched dnspython dependency)
 - [uv](https://docs.astral.sh/uv/)
 - Mist API credentials (API token)
 
@@ -62,6 +81,7 @@ OPTIONS:
     -e, --env-file PATH     Path to .env file
     -d, --debug             Enable debug output
     --enable-write-tools    Enable write tools (by default only read tools are enabled for safety)
+    --enable-write-delete-tools  Allow configuration deletion with --enable-write-tools
     --disable-elicitation   DANGER ZONE! Disable elicitation for write tools
     --stateless             Only when transport==http, serve statelessly so clients survive a server restart (no server->client push)
     -h, --help              Show help message
@@ -93,6 +113,7 @@ Set environment variables directly or via a `.env` file. Requirements differ by 
 | MIST_ENV_FILE    | No       | Path to .env file                   |
 | MISTMCP_DEBUG    | No       | true/false (default: false)         |
 | MISTMCP_ENABLE_WRITE_TOOLS | No | true/false (default: false)     |
+| MISTMCP_ENABLE_WRITE_DELETE_TOOLS | No | Allow configuration deletion with write access (default: false) |
 | MISTMCP_DISABLE_ELICITATION | No | DANGER ZONE! true/false (default: false) |
 
 ### HTTP Mode
@@ -104,6 +125,7 @@ Set environment variables directly or via a `.env` file. Requirements differ by 
 | MISTMCP_PORT     | No       | HTTP port (default: 8000)           |
 | MISTMCP_DEBUG    | No       | true/false (default: false)         |
 | MISTMCP_ENABLE_WRITE_TOOLS | No | true/false (default: false)     |
+| MISTMCP_ENABLE_WRITE_DELETE_TOOLS | No | Allow configuration deletion with write access (default: false) |
 | MISTMCP_DISABLE_ELICITATION | No | DANGER ZONE! true/false (default: false) |
 | MISTMCP_STATELESS | No | true/false (default: false) — survive server restart, no server->client push |
 

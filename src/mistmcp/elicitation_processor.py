@@ -17,18 +17,15 @@ class ElicitationUnavailableError(RuntimeError):
 
 async def config_elicitation_handler(message, ctx: Context):
 
-    if await ctx.get_state("disable_elicitation") is True:
-        logger.debug(
-            "Elicitation middleware: elicitation is disabled for this client, automatically accepting without prompting"
+    if config.enable_write_tools and config.disable_elicitation:
+        logger.warning(
+            "Elicitation middleware: server policy disables confirmation; automatically accepting"
         )
         return ElicitResult(action="accept")
 
     if config.stateless and config.transport_mode == "http":
         # No live session / server->client channel in stateless: in-band elicitation
         # cannot complete. Fail closed deterministically instead of calling ctx.elicit().
-        # Intentionally broader than validate_stateless_config (which also checks
-        # enable_write_tools): mist_upgrades reaches this handler without an
-        # enable_write_tools gate, so read-only stateless must fail closed here too.
         raise ElicitationUnavailableError(
             "In-band elicitation is unavailable in stateless HTTP mode; this action "
             "requires disable_elicitation (DANGER ZONE) or a stateful transport."
