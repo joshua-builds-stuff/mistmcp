@@ -26,7 +26,7 @@ test: ## Run tests
 	uv run python -m pytest
 
 test-cov: ## Run tests with coverage
-	uv run python -m pytest --cov=src/mistapi --cov-report=html --cov-report=term-missing
+	uv run python -m pytest --cov=src/mistmcp --cov-report=html --cov-report=term-missing
 
 test-unit: ## Run specific test markers - unit tests
 	uv run python -m pytest -m unit
