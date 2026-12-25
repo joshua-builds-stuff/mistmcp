@@ -6,12 +6,20 @@ on:
   pull_request:
     branches: [ main, master ]
 
+# Cancel superseded runs on the same PR. Pushes get a unique group (run_id),
+# so no run on main/master is ever cancelled or dropped from the queue.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        # Pull requests test the oldest and newest supported Python; pushes to
+        # main/master still run the full 3.10-3.13 matrix.
+        python-version: ${{ github.event_name == 'pull_request' && fromJSON('["3.10", "3.13"]') || fromJSON('["3.10", "3.11", "3.12", "3.13"]') }}
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -34,4 +42,4 @@ jobs:
       uses: codecov/codecov-action@ab904c41d6ece82784817410c45d8b8c02684457 # v3
       with:
         file: ./coverage.xml
-      if: matrix.python-version == '3.11'  # Only upload once
+      if: matrix.python-version == '3.13'  # Only upload once (runs on PRs and pushes)
