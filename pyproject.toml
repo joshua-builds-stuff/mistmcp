@@ -76,12 +76,9 @@ addopts = [
   "--tb=short",
   "--strict-markers",
   "--disable-warnings",
-  "--cov=src/mistmcp",
-  "--cov-report=html",
-  "--cov-report=term-missing",
-  "--cov-fail-under=30",
-  "--cov-config=pyproject.toml",
 ]
+# Coverage is opt-in: pass --cov (CI and `make test-cov` do). The fail-under
+# threshold lives in [tool.coverage.report] so it applies whenever coverage runs.
 
 [tool.coverage.run]
 source = ["src/mistmcp"]
@@ -93,6 +90,7 @@ omit = [
 ]
 
 [tool.coverage.report]
+fail_under = 30
 exclude_lines = [
   "pragma: no cover",
   "def __repr__",
